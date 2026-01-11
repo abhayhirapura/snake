@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Ultimate Snake Game</title>
+
+<style>
+  :root{
+    --bg:#000;
+    --border:#00ff6a;
+    --snake:#7CFF00;
+    --food:#ff4d4d;
+  }
+
+  body{
+    margin:0;
+    height:100vh;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    align-items:center;
+    background: radial-gradient(circle,#1b1b1b,#000);
+    color:#fff;
+    font-family:Arial;
+  }
+
+  h1{margin:6px}
+
+  .info{
+    display:flex;
+    gap:15px;
+    margin-bottom:8px;
+    font-size:16px;
+  }
+
+  .controls{
+    display:flex;
+    gap:10px;
+    margin-bottom:10px;
+    flex-wrap:wrap;
+    justify-content:center;
+  }
+
+  button,select{
+    padding:7px 14px;
+    border:none;
+    border-radius:6px;
+    cursor:pointer;
+    font-size:14px;
+  }
+
+  button{background:var(--border);}
+
+  canvas{
+    background:
+      linear-gradient(#111 1px, transparent 1px),
+      linear-gradient(90deg,#111 1px, transparent 1px),
+      var(--bg);
+    background-size:20px 20px;
+    border-radius:16px;
+    border:3px solid var(--border);
+    box-shadow:0 0 25px var(--border);
+    touch-action:none;
+  }
+</style>
+</head>
+<body>
+
+<h1>🐍 Snake Game</h1>
+
+<div class="info">
+  <div>Score: <span id="score">0</span></div>
+  <div>High: <span id="high">0</span></div>
+  <div>Level: <span id="level">1</span></div>
+</div>
+
+<div class="controls">
+  <button onclick="togglePause()">Pause</button>
+  <button onclick="restartGame()">Restart</button>
+  <select onchange="changeTheme(this.value)">
+    <option value="neon">Neon</option>
+    <option value="dark">Dark</option>
+    <option value="blue">Blue</option>
+  </select>
+</div>
+
+<canvas id="game" width="420" height="420"></canvas>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const box = 20;
+const grid = canvas.width / box;
+
+let snake, dir, food, score, level, speed;
+let paused=false, gameOver=false, loop;
+
+const highScoreEl = document.getElementById("high");
+let highScore = localStorage.getItem("snakeHigh") || 0;
+highScoreEl.innerText = highScore;
+
+/* 🔊 SOUNDS */
+const eatSound = new Audio("https://assets.mixkit.co/sfx/preview/mixkit-arcade-game-jump-coin-216.wav");
+const overSound = new Audio("https://assets.mixkit.co/sfx/preview/mixkit-player-losing-or-failing-2042.wav");
+const pauseSound = new Audio("https://assets.mixkit.co/sfx/preview/mixkit-game-click-1114.wav");
+
+function init(){
+  snake=[{x:10,y:10}];
+  dir="RIGHT";
+  score=0;
+  level=1;
+  speed=180;
+  paused=false;
+  gameOver=false;
+  food=randomFood();
+  updateUI();
+}
+
+function randomFood(){
+  return {x:Math.floor(Math.random()*grid),y:Math.floor(Math.random()*grid)};
+}
+
+function updateUI(){
+  document.getElementById("score").innerText=score;
+  document.getElementById("level").innerText=level;
+}
+
+document.addEventListener("keydown",e=>{
+  if(e.code==="Space") togglePause();
+  if(e.key==="ArrowLeft"&&dir!=="RIGHT")dir="LEFT";
+  if(e.key==="ArrowRight"&&dir!=="LEFT")dir="RIGHT";
+  if(e.key==="ArrowUp"&&dir!=="DOWN")dir="UP";
+  if(e.key==="ArrowDown"&&dir!=="UP")dir="DOWN";
+});
+
+/* 📱 SWIPE */
+let sx,sy;
+canvas.addEventListener("touchstart",e=>{
+  sx=e.touches[0].clientX;
+  sy=e.touches[0].clientY;
+});
+canvas.addEventListener("touchend",e=>{
+  let dx=e.changedTouches[0].clientX-sx;
+  let dy=e.changedTouches[0].clientY-sy;
+  if(Math.abs(dx)>Math.abs(dy)){
+    if(dx>0&&dir!=="LEFT")dir="RIGHT";
+    else if(dx<0&&dir!=="RIGHT")dir="LEFT";
+  }else{
+    if(dy>0&&dir!=="UP")dir="DOWN";
+    else if(dy<0&&dir!=="DOWN")dir="UP";
+  }
+});
+
+function drawBlock(x,y,color){
+  ctx.fillStyle=color;
+  ctx.beginPath();
+  ctx.roundRect(x,y,box,box,6);
+  ctx.fill();
+}
+
+function overlay(text,color){
+  ctx.fillStyle="rgba(0,0,0,.6)";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.fillStyle=color;
+  ctx.font="bold 34px Arial";
+  ctx.textAlign="center";
+  ctx.fillText(text,canvas.width/2,canvas.height/2);
+}
+
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  drawBlock(food.x*box,food.y*box,"var(--food)");
+  snake.forEach((s,i)=>drawBlock(s.x*box,s.y*box,i? "#3fae2a":"var(--snake)"));
+
+  if(gameOver){overlay("GAME OVER","#ff4444");return;}
+  if(paused){overlay("PAUSED","#ffd54a");return;}
+
+  let head={...snake[0]};
+  if(dir==="LEFT")head.x--;
+  if(dir==="RIGHT")head.x++;
+  if(dir==="UP")head.y--;
+  if(dir==="DOWN")head.y++;
+
+  if(head.x<0||head.y<0||head.x>=grid||head.y>=grid||
+     snake.some(s=>s.x===head.x&&s.y===head.y)){
+    gameOver=true;
+    overSound.play();
+    if(score>highScore){
+      localStorage.setItem("snakeHigh",score);
+      highScoreEl.innerText=score;
+    }
+    return;
+  }
+
+  if(head.x===food.x&&head.y===food.y){
+    score++;
+    eatSound.play();
+    if(score%5===0){
+      level++;
+      speed-=15;
+      restartLoop();
+    }
+    food=randomFood();
+    updateUI();
+  }else snake.pop();
+
+  snake.unshift(head);
+}
+
+function restartLoop(){
+  clearInterval(loop);
+  loop=setInterval(draw,speed);
+}
+
+function togglePause(){
+  if(gameOver)return;
+  paused=!paused;
+  pauseSound.play();
+}
+
+function restartGame(){
+  clearInterval(loop);
+  init();
+  loop=setInterval(draw,speed);
+}
+
+function changeTheme(t){
+  if(t==="dark"){
+    document.documentElement.style.setProperty("--border","#888");
+    document.documentElement.style.setProperty("--snake","#fff");
+  }
+  if(t==="blue"){
+    document.documentElement.style.setProperty("--border","#4fc3f7");
+    document.documentElement.style.setProperty("--snake","#4fc3f7");
+  }
+  if(t==="neon"){
+    document.documentElement.style.setProperty("--border","#00ff6a");
+    document.documentElement.style.setProperty("--snake","#7CFF00");
+  }
+}
+
+init();
+loop=setInterval(draw,speed);
+</script>
+
+</body>
+</html>
